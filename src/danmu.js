@@ -413,15 +413,26 @@ export class DanmuJs extends BaseClass {
           data.duration = duration
         }
       })
-      this.main.queue.forEach((item) => {
-        if (mode === item.mode) {
-          item.duration = duration
-          item.pauseMove()
-          if (this.main.status !== 'paused') {
-            item.startMove()
-          }
-        }
+      const targets = this.main.queue.filter((item) => mode === item.mode)
+      const pauseRects = targets.map((item) =>
+        item.status !== 'paused' && item.el && item.mode === 'scroll'
+          ? item.el.getBoundingClientRect()
+          : undefined
+      )
+      targets.forEach((item, index) => {
+        item.duration = duration
+        item.pauseMove(false, pauseRects[index])
       })
+      if (this.main.status !== 'paused') {
+        const startRects = targets.map((item) =>
+          item.mode === 'scroll' && item.el && item.status !== 'start' && item.status !== 'forcedPause'
+            ? item.el.getBoundingClientRect()
+            : undefined
+        )
+        targets.forEach((item, index) => {
+          item.startMove(undefined, startRects[index])
+        })
+      }
     }
   }
 
@@ -433,14 +444,25 @@ export class DanmuJs extends BaseClass {
     this.logger && this.logger.info(`setPlayRate: ${val}`)
     if (isNumber(val) && val > 0) {
       this.main.playRate = val
-      this.main.queue.forEach((item) => {
-        if (mode === item.mode) {
-          item.pauseMove()
-          if (this.main.status !== 'paused') {
-            item.startMove()
-          }
-        }
+      const targets = this.main.queue.filter((item) => mode === item.mode)
+      const pauseRects = targets.map((item) =>
+        item.status !== 'paused' && item.el && item.mode === 'scroll'
+          ? item.el.getBoundingClientRect()
+          : undefined
+      )
+      targets.forEach((item, index) => {
+        item.pauseMove(false, pauseRects[index])
       })
+      if (this.main.status !== 'paused') {
+        const startRects = targets.map((item) =>
+          item.mode === 'scroll' && item.el && item.status !== 'start' && item.status !== 'forcedPause'
+            ? item.el.getBoundingClientRect()
+            : undefined
+        )
+        targets.forEach((item, index) => {
+          item.startMove(undefined, startRects[index])
+        })
+      }
     }
   }
 

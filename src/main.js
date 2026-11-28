@@ -260,12 +260,19 @@ class Main extends BaseClass {
     this._status = 'playing'
     let channels = this.channel.channels
     if (channels && channels.length > 0) {
+      // Batch DOM reads before writes to avoid per-bullet forced synchronous layouts
+      const items = this.queue.slice()
+      const rects = items.map((item) =>
+        item.mode === 'scroll' && item.el && item.status !== 'start' && item.status !== 'forcedPause'
+          ? item.el.getBoundingClientRect()
+          : undefined
+      )
+      items.forEach((item, index) => {
+        item.startMove(undefined, rects[index])
+        item.resized = true
+      })
       // eslint-disable-next-line no-extra-semi
       ;['scroll', 'top', 'bottom'].forEach((key) => {
-        this.queue.forEach((item) => {
-          item.startMove()
-          item.resized = true
-        })
         for (let i = 0; i < channels.length; i++) {
           channels[i].queue[key].forEach((item) => {
             item.resized = false
@@ -287,15 +294,14 @@ class Main extends BaseClass {
 
     let channels = this.channel.channels
     if (channels && channels.length > 0) {
-      // ['scroll', 'top', 'bottom'].forEach( key => {
-      //   for (let i = 0; i < channels.length; i++) {
-      //     channels[i].queue[key].forEach(item => {
-      //       item.pauseMove()
-      //     })
-      //   }
-      // })
-      this.queue.forEach((item) => {
-        item.pauseMove()
+      // Batch DOM reads before writes to avoid per-bullet forced synchronous layouts
+      const rects = this.queue.map((item) =>
+        item.status !== 'paused' && item.el && item.mode === 'scroll'
+          ? item.el.getBoundingClientRect()
+          : undefined
+      )
+      this.queue.forEach((item, index) => {
+        item.pauseMove(false, rects[index])
       })
     }
   }
@@ -305,11 +311,15 @@ class Main extends BaseClass {
       return
     }
     if (self.queue.length) {
-      self.queue.forEach((item) => {
-        if (item.status === 'waiting') {
-          item.startMove()
-        }
-      })
+      const waitingItems = self.queue.filter((item) => item.status === 'waiting')
+      if (waitingItems.length) {
+        const rects = waitingItems.map((item) =>
+          item.mode === 'scroll' && item.el ? item.el.getBoundingClientRect() : undefined
+        )
+        waitingItems.forEach((item, index) => {
+          item.startMove(undefined, rects[index])
+        })
+      }
     }
   }
   readData() {

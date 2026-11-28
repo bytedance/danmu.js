@@ -297,7 +297,7 @@ export class Bullet extends BaseClass {
       styleUtil(this.el, 'top', `${this.top}px`)
     }
   }
-  pauseMove(isFullscreen = false) {
+  pauseMove(isFullscreen = false, bulletRect) {
     // this.logger && this.logger.info(`pauseMove #${this.options.txt || '[DOM Element]'}#`)
     const self = this
     if (self.status === 'paused') {
@@ -341,16 +341,15 @@ export class Bullet extends BaseClass {
           styleUtil(this.el, 'left', `${nowS}px`)
         }
       } else {
+        const rect = bulletRect || this.el.getBoundingClientRect()
         if (this.direction === 'b2t') {
           styleUtil(
             this.el,
             'transform',
-            `translateX(-${this.top}px) translateY(${
-              this.el.getBoundingClientRect().top - ctPos.top
-            }px) translateZ(0px) rotate(90deg)`
+            `translateX(-${this.top}px) translateY(${rect.top - ctPos.top}px) translateZ(0px) rotate(90deg)`
           )
         } else {
-          styleUtil(this.el, 'left', `${this.el.getBoundingClientRect().left - ctPos.left}px`)
+          styleUtil(this.el, 'left', `${rect.left - ctPos.left}px`)
         }
       }
       if (this.direction === 'b2t') {
@@ -368,7 +367,7 @@ export class Bullet extends BaseClass {
       }
     }
   }
-  startMove(force) {
+  startMove(force, bulletRect) {
     // this.logger && this.logger.info(`startMove #${this.options.txt || '[DOM Element]'}#`)
     const self = this
     if (!self.hasMove) {
@@ -386,7 +385,7 @@ export class Bullet extends BaseClass {
       if (!self.el) {
         return
       }
-      const bulletPos = self.el.getBoundingClientRect()
+      const bulletPos = bulletRect || self.el.getBoundingClientRect()
       let fullyMovedToScreenDistance
 
       if (this.direction === 'b2t') {

@@ -2,6 +2,7 @@
   overflow: hidden;
   user-select: none;
   -ms-user-select: none;
+  contain: layout style paint;
   > * {
     position: absolute;
     white-space: nowrap;
