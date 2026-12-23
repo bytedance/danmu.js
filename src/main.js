@@ -70,6 +70,9 @@ class Main extends BaseClass {
     this._cancelTick()
     this.channel && this.channel.destroy()
     this.data = []
+    if (this.danmu && this.danmu.updateGetBoundingCounts) {
+      this.danmu.updateGetBoundingCounts(0);
+    }
     for (let k in this) {
       delete this[k]
     }
@@ -98,9 +101,12 @@ class Main extends BaseClass {
           return false
         }
       })
-      data.some((item) => {
+      data.some((item, index) => {
         if (item.id === bullet.id) {
-          item.attached_ = false
+          item.attached_ = false;
+          if (this.danmu && this.danmu.config && this.danmu.config.postOptimization && item.prior) {
+            data.splice(index, 1);
+          }
           return true
         } else {
           return false
@@ -114,7 +120,6 @@ class Main extends BaseClass {
      */
     const onTransitionEnd = (e) => {
       const bullet = this._getBulletByEvt(e)
-
       if (bullet) {
         bullet.status = 'end'
         bullet.remove(false)
@@ -186,12 +191,14 @@ class Main extends BaseClass {
   /**
    * @private
    */
-  _startTick() {
+  _startTickV0() {
     const self = this
     self.retryStatus = 'normal'
 
     self._cancelTick()
     self.sortData()
+
+    const interval = (self.danmu && self.danmu.config && self.danmu.config.pollingInterval) || 250
 
     function dataHandle() {
       if (self._status === 'closed' && self.retryStatus === 'stop') {
@@ -203,11 +210,48 @@ class Main extends BaseClass {
         self.dataHandle()
       }
       if (self.retryStatus !== 'stop' || self._status === 'paused') {
-        self.handleTimer = setTimeout(dataHandle, 250)
+        self.handleTimer = setTimeout(dataHandle, interval)
       }
     }
     dataHandle()
   }
+
+  _startTickV1() {
+    this.retryStatus = 'normal';
+    this._cancelTick();
+    this.sortData();
+    const self = this
+    const interval = (self.danmu && self.danmu.config && self.danmu.config.pollingInterval) || 250
+
+    const subTick = () => {
+      if (this._status === 'closed' && this.retryStatus === 'stop') {
+        this._cancelTick();
+        return;
+      }
+      if (this._status === 'playing') {
+        this.readDataV1();  
+        this.queue && this.queue.forEach((item) => {
+          if (item.status === 'waiting' || item.status === 'paused') {
+            // 修复频繁切换倍速场景下，元素状态被置为paused时，无法继续播放的问题
+            item.startMoveV1();
+          }
+        });
+      }
+      if (this.retryStatus !== 'stop' || this._status === 'paused') {
+        this.handleTimer = setTimeout(subTick, interval);
+      }
+    }
+    subTick();
+  }
+
+  _startTick() {
+    if (this.danmu && this.danmu.config && this.danmu.config.trackAllocationOptimization) {
+      this._startTickV1();
+    } else {
+      this._startTickV0();
+    }
+  }
+
   // 启动弹幕渲染主进程
   start() {
     this.logger && this.logger.info('start')
@@ -223,6 +267,7 @@ class Main extends BaseClass {
     self.channel.reset()
     self._startTick()
   }
+
   stop() {
     this.logger && this.logger.info('stop')
     const self = this
@@ -250,6 +295,7 @@ class Main extends BaseClass {
       this.container.innerHTML = ''
     }
   }
+
   play() {
     if (this._status === 'closed') {
       this.logger && this.logger.info('play ignored')
@@ -287,13 +333,6 @@ class Main extends BaseClass {
 
     let channels = this.channel.channels
     if (channels && channels.length > 0) {
-      // ['scroll', 'top', 'bottom'].forEach( key => {
-      //   for (let i = 0; i < channels.length; i++) {
-      //     channels[i].queue[key].forEach(item => {
-      //       item.pauseMove()
-      //     })
-      //   }
-      // })
       this.queue.forEach((item) => {
         item.pauseMove()
       })
@@ -337,6 +376,15 @@ class Main extends BaseClass {
             item.start = currentTime
           }
         }
+
+        if (danmu.config.postOptimization) {
+           return (
+            !item.attached_ &&
+            danmu.hideArr.indexOf(item.mode) < 0 &&
+            (!item.color || danmu.hideArr.indexOf('color') < 0) &&
+            item.start - interval <= currentTime && (currentTime <= item.start + interval || item.prior)
+          );
+        }
         return (
           !item.attached_ &&
           danmu.hideArr.indexOf(item.mode) < 0 &&
@@ -346,7 +394,17 @@ class Main extends BaseClass {
         )
       })
 
-      if (danmu.config.highScorePriority) {
+      if (danmu.config.postOptimization) {
+        list.sort((prev, cur) => {
+          if (prev.prior && !cur.prior) {
+            return -1;
+          } else if (!prev.prior && cur.prior) {
+            return 1;
+          } else {
+            return (cur.score || -1) - (prev.score || -1);
+          }
+        });
+      } else if (danmu.config.highScorePriority) {
         // 高积分弹幕优先展示
         list.sort((prev, cur) => (cur.prior && !prev.prior) || (cur.score || -1) - (prev.score || -1))
       }
@@ -360,6 +418,11 @@ class Main extends BaseClass {
     }
 
     if (list.length > 0 && channel.checkAvailableTrack(list[0].mode)) {
+
+      if (danmu && danmu.updateReadDataTimes) {
+        danmu.updateReadDataTimes();
+      }
+
       // 提前更新轨道位置信息, 减少Bullet频繁读取容器dom信息
       channel.updatePos()
 
@@ -414,6 +477,128 @@ class Main extends BaseClass {
       }
     }
   }
+
+  readDataV1() {
+    const { danmu, interval, channel, data, forceDuration } = this;
+    const player = danmu.player;
+    const { globalHooks } = danmu;
+    
+    // 如果弹幕初始化未完成，或轨道已满，不进行弹幕数据处理
+    if (!danmu.isReady || !danmu.main) {
+      return;
+    }
+    let list = [];
+    if (player) {
+      // player存在的情况下, 获取当前时间戳 +- interval的数据，并按照分数进行排序
+      const currentTime = player.currentTime ? Math.floor(player.currentTime * 1000) : 0;
+
+      list = data.filter(item => {
+        if (!item.start) {
+          item.start = currentTime;
+        }
+        if (danmu.config.postOptimization) {
+          return !item.attached_ && item.start - interval <= currentTime && (currentTime <= item.start + interval || item.prior);
+        }
+        return !item.attached_ && item.start - interval <= currentTime && currentTime <= item.start + interval;
+      });
+
+      if (danmu.config.postOptimization) {
+        list.sort((prev, cur) => {
+          if (prev.prior && !cur.prior) {
+              return -1;
+          } else if (!prev.prior && cur.prior) {
+              return 1;
+          } else {
+              // 然后按score降序排列
+              return (cur.score || -1) - (prev.score || -1);
+          }
+        });
+      } else if (danmu.config.highScorePriority) {
+        list.sort((prev, cur) => (cur.prior && !prev.prior) || (cur.score || -1) - (prev.score || -1));
+      }
+
+      if (danmu.live) {
+        this.data = [];
+      }
+    } else {
+      // 获取弹幕数据列表第一个数据
+      list = this.data.splice(0, 1);
+      if (list.length === 0) {
+        list = this.playedData.splice(0, 1);
+      }
+    }
+
+    // 没有可用数不做处理
+    if (list.length === 0) {
+      return;
+    }
+
+    for (let index = 0; index < list.length; index++) {
+
+      if (danmu && danmu.updateReadDataTimes) {
+        danmu.updateReadDataTimes();
+      }
+      const item = list[index];
+      if (forceDuration && forceDuration !== item.duration) {
+        item.duration = forceDuration;
+      }
+  
+      // 创建弹幕元素前，确认轨道是否可用，减少弹幕密度较高情况下，弹幕元素的频繁创建与销毁
+      // 暂停场景下，不再尝试弹幕入轨
+      // 检查弹幕是否已存在于队列中
+      if (!channel.checkAvailableTrackV1() || this._status !== 'playing' || (this.queue && this.queue.find(j => j.id === item.id))) {
+        continue;
+      }
+      
+      if (danmu.config && danmu.config.textWidthPrediction && item && item.style && item.style.fontSize) {
+        // 预判断弹幕文本的宽度，看是否能够上屏，能够上屏后再创建弹幕元素插入
+        const bulletEstimaWidth = item.estimaWidth || globalHooks.bulletEstimaWidth(item.text, item.style.fontSize, item._);
+        if (bulletEstimaWidth > 0) {
+          item.attached_ = true;
+          const { success, bullet } = channel.addBulletV2({
+            textWidth: bulletEstimaWidth,
+            duration: item.duration,
+            successCallback: () => {
+              const bull = new Bullet(danmu, item);
+              item.estimaWidth = bulletEstimaWidth;
+              bull.attachV1();
+              bull.width = bulletEstimaWidth;
+              return bull;
+            }
+          });
+          if (success) {
+            this.queue.push(bullet);
+            bullet.topInit();
+          } else {
+            item.attached_ = false;
+          }
+          continue;
+        }
+      }
+
+      const bullet = new Bullet(danmu, item);
+      if (bullet.bulletCreateFail) {
+        continue;
+      }
+
+      bullet.attachV1();
+      item.attached_ = true;
+      const addResult = channel.addBulletV1(bullet);
+      if (addResult && bullet.status !== 'end' && !this.queue.find(j => j.id === item.id)) { // 防止元素重复上屏
+        this.queue.push(bullet);
+        bullet.topInit();
+      } else {
+        bullet.detach();
+        for (let k in bullet) {
+          if (hasOwnProperty.call(bullet, k)) {
+            delete bullet[k]
+          }
+        }
+        item.attached_ = false
+      }
+    }
+  }
+
   sortData() {
     this.data.sort((prev, cur) => (prev.start || -1) - (cur.start || -1))
   }
