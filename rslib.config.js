@@ -11,7 +11,9 @@ export default defineConfig({
   lib: [
     { 
       format: 'cjs',
-      fileName: 'index.cjs'
+      output: {
+        filename: { js: '[name].cjs' }
+      }
     },
     { 
       format: 'umd', 
