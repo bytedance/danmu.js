@@ -115,7 +115,8 @@ class Main extends BaseClass {
     const onTransitionEnd = (e) => {
       const bullet = this._getBulletByEvt(e)
 
-      if (bullet) {
+      // 子元素和伪元素的过渡结束不代表弹幕自身播放结束
+      if (bullet && e.target === bullet.el && !e.pseudoElement) {
         bullet.status = 'end'
         bullet.remove(false)
       }
