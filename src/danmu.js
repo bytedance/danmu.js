@@ -1,7 +1,7 @@
 import EventEmitter from 'event-emitter'
 import BaseClass from './baseClass'
 import Control from './control'
-import RecyclableDomList from './domRecycle'
+import RecyclableDomList from './domrecycle'
 import { addObserver, unObserver } from './resizeObserver'
 import { addClass, deepCopy, isNumber, styleUtil } from './utils/util'
 
