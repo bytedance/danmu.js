@@ -441,13 +441,12 @@ class Main extends BaseClass {
       if (timePoint > 0) {
         for (let i = 0, comment; i < data.length; i++) {
           comment = data[i]
-          if (comment.prior && !comment.attached_) {
-            priorComments.push(data[i])
-          }
-
           if (comment.start > timePoint) {
-            deleteCount = i
             break
+          }
+          deleteCount = i + 1
+          if (comment.prior && !comment.attached_) {
+            priorComments.push(comment)
           }
         }
       }
