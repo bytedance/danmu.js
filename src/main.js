@@ -93,6 +93,7 @@ class Main extends BaseClass {
       queue.some((item, index) => {
         if (item.id === bullet.id) {
           queue.splice(index, 1)
+          danmu._releaseCtrl(item.id)
           return true
         } else {
           return false
@@ -208,6 +209,11 @@ class Main extends BaseClass {
     }
     dataHandle()
   }
+  _resetQueue() {
+    this.danmu._releaseCtrl(this.danmu.freezeId)
+    this.queue = []
+  }
+
   // 启动弹幕渲染主进程
   start() {
     this.logger && this.logger.info('start')
@@ -218,7 +224,7 @@ class Main extends BaseClass {
     }
 
     self._status = 'playing'
-    self.queue = []
+    self._resetQueue()
     self.container.innerHTML = ''
     self.channel.reset()
     self._startTick()
@@ -233,7 +239,7 @@ class Main extends BaseClass {
 
     self._status = 'closed'
     self.retryStatus = 'stop'
-    self.queue = []
+    self._resetQueue()
 
     if (self.container) {
       self.container.innerHTML = ''
@@ -245,7 +251,7 @@ class Main extends BaseClass {
     this.logger && this.logger.info('clear')
     this.channel && this.channel.reset()
     this.data = []
-    this.queue = []
+    this._resetQueue()
     if (this.container) {
       this.container.innerHTML = ''
     }
