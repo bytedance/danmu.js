@@ -224,6 +224,9 @@ export class DanmuJs extends BaseClass {
       this.main.queue.some((item) => {
         if (item.id === oldID) {
           item.id = newID
+          if (this.freezeId === oldID) {
+            this.freezeId = newID
+          }
           item.pauseMove()
           this.main.status !== 'paused' && item.startMove()
           return true
@@ -341,10 +344,9 @@ export class DanmuJs extends BaseClass {
     if (id) {
       const self = this
 
-      self._freezeCtrl(id)
-
       self.main.queue.some((item) => {
         if (item.id === id) {
+          self._freezeCtrl(id)
           item.status = 'forcedPause'
           item.pauseMove()
           if (item.el && item.el.style) {
