@@ -361,11 +361,12 @@ export class Bullet extends BaseClass {
         styleUtil(this.el, 'transition', 'transform 0s linear 0s')
       }
     } else {
-      if (!this.pastDuration || !this.startTime) {
-        this.pastDuration = 1
-      } else {
-        this.pastDuration = this.pastDuration + new Date().getTime() - this.startTime
+      if (this.startTime != null) {
+        this.pastDuration = (this.pastDuration || 0) + Date.now() - this.startTime
+        this.startTime = null
       }
+      styleUtil(self.el, 'transition', 'none')
+      styleUtil(self.el, 'visibility', 'visible')
     }
   }
   startMove(force) {
@@ -422,19 +423,17 @@ export class Bullet extends BaseClass {
 
       self._fullySlideInScreenDuration = fullyMovedToScreenDistance / self.moveV
     } else {
-      const newTimestamp = new Date().getTime()
-      const leftDuration =
-        (this.startTime && newTimestamp - this.startTime > this.duration
-          ? newTimestamp - this.startTime
-          : this.duration) / 1000
+      // 保留非零过渡，让已到期的弹幕也能触发 transitionend。
+      const leftDuration = Math.max(1, this.duration - (this.pastDuration || 0)) / 1000
+      if (this.startTime === null) {
+        // 同一帧内暂停并恢复时，先让可见状态生效。
+        self.el.getBoundingClientRect()
+      }
       styleUtil(self.el, 'left', '50%')
       styleUtil(self.el, 'margin', `0 0 0 -${this.width / 2}px`)
       styleUtil(self.el, 'visibility', 'hidden')
       styleUtil(self.el, 'transition', `visibility ${leftDuration}s 0s`)
-      if (!this.pastDuration) {
-        this.pastDuration = 1
-      }
-      this.startTime = newTimestamp
+      this.startTime = Date.now()
     }
   }
   remove(needPause = true) {
