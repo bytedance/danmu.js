@@ -38,18 +38,23 @@ class ResizeObserverWrapper {
     }
   }
 
-  unObserver(target) {
-    if (!target) {
+  unObserver(target, handler) {
+    if (!target || !this.observer) {
       return
     }
-    let i = -1
-    this.__handlers.map((item, index) => {
-      if (target === item.target) {
-        i = index
+    const index = this.__handlers.findIndex(item => item.target === target)
+    if (index === -1) {
+      return
+    }
+    const entry = this.__handlers[index]
+    if (handler) {
+      entry.handler = entry.handler.filter(fn => fn !== handler)
+      if (entry.handler.length) {
+        return
       }
-    })
-    this.observer && this.observer.unobserve(target)
-    i > -1 && this.__handlers.splice(i, 1)
+    }
+    this.observer.unobserve(target)
+    this.__handlers.splice(index, 1)
   }
 
   destroyObserver() {
