@@ -120,11 +120,12 @@ export class DanmuJs extends BaseClass {
   }
 
   addResizeObserver() {
-    if (this.config.needResizeObserver && this.container) {
-      addObserver(this.container, () => {
+    if (this.config.needResizeObserver && this.container && !this.resizeHandler) {
+      this.resizeHandler = () => {
         this.logger && this.logger.info('needResizeObserver')
         this.resize()
-      })
+      }
+      addObserver(this.container, this.resizeHandler)
     }
   }
 
@@ -154,7 +155,9 @@ export class DanmuJs extends BaseClass {
   }
 
   destroy() {
-    unObserver(this.container)
+    if (this.resizeHandler) {
+      unObserver(this.container, this.resizeHandler)
+    }
     this.logger && this.logger.info('destroy')
     this.stop()
     this.bulletBtn && this.bulletBtn.destroy()
