@@ -406,10 +406,10 @@ export class DanmuJs extends BaseClass {
     if (duration) {
       duration = duration ? duration : 5000
       if (force) {
-        this.main.forceDuration = duration
+        this.main.forceDurations[mode] = duration
       }
       this.main.data.forEach((data) => {
-        if (mode === data.mode) {
+        if (mode === (data.mode || 'scroll')) {
           data.duration = duration
         }
       })

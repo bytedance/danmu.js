@@ -42,6 +42,7 @@ class Main extends BaseClass {
      * @type {number}
      */
     this.playRate = 1
+    this.forceDurations = Object.create(null)
 
     /**
      * @type {'normal'|'stop'}
@@ -367,8 +368,9 @@ class Main extends BaseClass {
 
       ListLoop: for (let i = 0, item; i < list.length; i++) {
         item = list[i]
-        if (self.forceDuration && self.forceDuration !== item.duration) {
-          item.duration = self.forceDuration
+        const duration = self.forceDurations[item.mode || 'scroll']
+        if (duration && duration !== item.duration) {
+          item.duration = duration
         }
         bullet = new Bullet(danmu, item)
         if (!bullet.bulletCreateFail) {
